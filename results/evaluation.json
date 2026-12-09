@@ -1,0 +1,111 @@
+{
+  "dataset": "Cell Tracking Challenge Fluo-N2DL-HeLa training data",
+  "segmentation_params": {
+    "blur_sigma": 1.0,
+    "background_sigma": 15.0,
+    "threshold_method": "otsu",
+    "threshold_percentile": 90.0,
+    "threshold_factor": 0.18,
+    "min_area": 110,
+    "max_area": 20000,
+    "min_peak_distance": 10,
+    "max_eccentricity": 0.99,
+    "use_watershed": true
+  },
+  "tracking_params": {
+    "max_distance": 30.0,
+    "max_gap": 2,
+    "division_max_distance": 45.0,
+    "weight_area": 0.35,
+    "weight_intensity": 0.2,
+    "weight_shape": 0.2,
+    "max_cost": 1.6,
+    "division_max_area_ratio": 2.6,
+    "division_min_area_ratio": 0.35,
+    "division_min_parent_length": 3,
+    "division_max_child_area_ratio": 1.6,
+    "division_min_separation_ratio": 0.75,
+    "division_max_child_parent_area_ratio": 1.45,
+    "division_min_child_persistence": 3,
+    "division_min_score": -0.9
+  },
+  "note": "Defaults tuned on sequence 01 only. Sequence 02 uses the same defaults and is held out from tuning, although it has been evaluated in earlier passes. Scores are the plain definitions in src/evaluation.py, not official CTC TRA or SEG scores.",
+  "sequences": {
+    "01": {
+      "frames": 92,
+      "detection": {
+        "tp": 8013,
+        "fp": 680,
+        "fn": 626,
+        "precision": 0.9218,
+        "recall": 0.9275,
+        "f1": 0.9246
+      },
+      "links": {
+        "tp": 7638,
+        "fp": 710,
+        "fn": 736,
+        "precision": 0.9149,
+        "recall": 0.9121,
+        "f1": 0.9135
+      },
+      "divisions": {
+        "tp": 75,
+        "fp": 2,
+        "fn": 19,
+        "precision": 0.974,
+        "recall": 0.7979,
+        "f1": 0.8772
+      },
+      "gt_tracks": 265,
+      "mean_fragments_per_gt_track": 1.208,
+      "mostly_tracked_share": 0.8113,
+      "role": "tuning",
+      "image_shape": [
+        700,
+        1100
+      ],
+      "predicted_tracks": 293,
+      "predicted_divisions": 77,
+      "runtime_seconds": 31.8
+    },
+    "02": {
+      "frames": 92,
+      "detection": {
+        "tp": 24112,
+        "fp": 2926,
+        "fn": 1308,
+        "precision": 0.8918,
+        "recall": 0.9485,
+        "f1": 0.9193
+      },
+      "links": {
+        "tp": 22992,
+        "fp": 3067,
+        "fn": 1754,
+        "precision": 0.8823,
+        "recall": 0.9291,
+        "f1": 0.9051
+      },
+      "divisions": {
+        "tp": 127,
+        "fp": 56,
+        "fn": 82,
+        "precision": 0.694,
+        "recall": 0.6077,
+        "f1": 0.648
+      },
+      "gt_tracks": 674,
+      "mean_fragments_per_gt_track": 1.364,
+      "mostly_tracked_share": 0.8294,
+      "role": "held_out",
+      "image_shape": [
+        700,
+        1100
+      ],
+      "predicted_tracks": 764,
+      "predicted_divisions": 183,
+      "runtime_seconds": 58.5
+    }
+  }
+}
