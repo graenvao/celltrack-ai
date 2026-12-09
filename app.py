@@ -2,13 +2,17 @@
 
 Classical segmentation plus assignment tracking for fluorescent nuclei
 time-lapse images. Not a neural network.
+
+Presentation follows a precision lab instrument style: monochrome,
+burnt-orange accent, thin rules, mono labels, tabular numbers. Colors
+use transparent neutrals and inherited text color so the layout reads
+in both Streamlit light and dark themes.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 
-import numpy as np
 import pandas as pd
 import streamlit as st
 
@@ -22,14 +26,193 @@ from src.visuals import (lineage_chart, msd_chart, overlay_gif_bytes,
                          overlay_png_bytes, population_chart, render_overlay,
                          speed_chart)
 
+CSS = """
+<style>
+.block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1240px; }
+.ct-eyebrow {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase;
+  opacity: 0.62; margin: 0 0 0.55rem 0;
+}
+.ct-header {
+  display: flex; flex-wrap: wrap; gap: 1.5rem 3rem;
+  align-items: flex-end; justify-content: space-between;
+  border-bottom: 1px solid rgba(128,128,128,0.45);
+  padding-bottom: 1.4rem; margin-bottom: 1.4rem;
+}
+.ct-title {
+  font-family: Georgia, "Times New Roman", Times, serif;
+  font-weight: 400; font-size: clamp(2.4rem, 5.5vw, 3.9rem);
+  line-height: 1.02; letter-spacing: -0.015em; margin: 0;
+}
+.ct-title .ct-dot { color: #C05621; }
+.ct-subtitle { max-width: 34rem; margin: 0.85rem 0 0 0; font-size: 1rem; line-height: 1.55; opacity: 0.82; }
+.ct-readout { min-width: min(22rem, 100%); }
+.ct-readout-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid rgba(128,128,128,0.45);
+  border-bottom: 1px solid rgba(128,128,128,0.45);
+}
+.ct-readout-cell { padding: 0.65rem 0.9rem 0.7rem 0; }
+.ct-readout-cell + .ct-readout-cell {
+  border-left: 1px solid rgba(128,128,128,0.3); padding-left: 0.9rem;
+}
+.ct-readout-value {
+  font-size: 1.45rem; font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+.ct-readout-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase;
+  opacity: 0.62; margin-top: 0.3rem;
+}
+.ct-readout-note { font-size: 0.78rem; line-height: 1.45; opacity: 0.68; margin-top: 0.55rem; }
+.ct-strip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  border-top: 2px solid currentColor;
+  border-bottom: 1px solid rgba(128,128,128,0.45);
+  margin: 0.4rem 0 1.6rem 0;
+}
+.ct-strip-cell { padding: 0.8rem 1rem 0.85rem 0; }
+.ct-strip-cell + .ct-strip-cell {
+  border-left: 1px solid rgba(128,128,128,0.3); padding-left: 1rem;
+}
+.ct-strip-value { font-size: 1.7rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ct-strip-value .ct-unit { font-size: 0.85rem; opacity: 0.6; }
+.ct-strip-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase;
+  opacity: 0.62; margin-top: 0.35rem;
+}
+.ct-section { margin: 0.6rem 0 1rem 0; }
+.ct-section-title {
+  font-family: Georgia, "Times New Roman", Times, serif;
+  font-weight: 400; font-size: 1.55rem; margin: 0; line-height: 1.15;
+}
+.ct-section-note { font-size: 0.88rem; line-height: 1.5; opacity: 0.75; margin-top: 0.4rem; max-width: 46rem; }
+.ct-side-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase;
+  border-top: 1px solid rgba(128,128,128,0.45);
+  padding-top: 0.9rem; margin: 1.5rem 0 0.35rem 0;
+}
+.ct-side-label:first-child { border-top: none; padding-top: 0; margin-top: 0.2rem; }
+.ct-side-note { font-size: 0.8rem; line-height: 1.45; opacity: 0.68; margin-bottom: 0.7rem; }
+.ct-source-note {
+  border-left: 2px solid #C05621; padding: 0.15rem 0 0.15rem 0.9rem;
+  font-size: 0.9rem; line-height: 1.55; margin-bottom: 1.2rem; max-width: 52rem;
+}
+.ct-source-note .ct-eyebrow { color: #C05621; opacity: 1; margin-bottom: 0.3rem; }
+div[data-testid="stTabs"] [role="tablist"] {
+  gap: 1.6rem; border-bottom: 1px solid rgba(128,128,128,0.45);
+}
+div[data-testid="stTabs"] [role="tab"] {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase;
+  padding: 0.55rem 0.1rem;
+}
+div[data-testid="stTabs"] [role="tab"][aria-selected="true"] { color: #C05621; }
+div[data-testid="stButton"] > button,
+div[data-testid="stDownloadButton"] > button {
+  border-radius: 2px; border: 1px solid rgba(128,128,128,0.55);
+  background: transparent; color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 0.55rem 0.9rem; width: 100%;
+}
+div[data-testid="stButton"] > button:hover,
+div[data-testid="stDownloadButton"] > button:hover {
+  border-color: #C05621; color: #C05621;
+}
+div[data-testid="stImage"] img {
+  border: 1px solid rgba(128,128,128,0.45); border-radius: 2px;
+}
+div[data-testid="stDataFrame"] {
+  border: 1px solid rgba(128,128,128,0.35); border-radius: 2px;
+}
+section[data-testid="stSidebar"] .block-container { padding-top: 1.6rem; }
+</style>
+"""
+
+
+def header() -> None:
+    st.markdown(CSS, unsafe_allow_html=True)
+    st.markdown(
+        """
+<div class="ct-header">
+  <div>
+    <p class="ct-eyebrow">Time-lapse cell tracking / Fluorescence nuclei</p>
+    <h1 class="ct-title">CellTrack AI<span class="ct-dot">.</span></h1>
+    <p class="ct-subtitle">Tracks each nucleus through a time-lapse
+    sequence, records division lineage, and measures how cells move.
+    Classical computer vision with global assignment tracking. No neural
+    network.</p>
+  </div>
+  <div class="ct-readout">
+    <p class="ct-eyebrow">Evaluation readout</p>
+    <div class="ct-readout-grid">
+      <div class="ct-readout-cell">
+        <div class="ct-readout-value">0.905</div>
+        <div class="ct-readout-label">Link F1</div>
+      </div>
+      <div class="ct-readout-cell">
+        <div class="ct-readout-value">0.919</div>
+        <div class="ct-readout-label">Detection F1</div>
+      </div>
+      <div class="ct-readout-cell">
+        <div class="ct-readout-value">0.648</div>
+        <div class="ct-readout-label">Division F1</div>
+      </div>
+    </div>
+    <p class="ct-readout-note">CTC Fluo-N2DL-HeLa sequence 02, held out
+    from tuning. Plain metric definitions, not an official CTC
+    score.</p>
+  </div>
+</div>
+""",
+        unsafe_allow_html=True)
+
+
+def section(eyebrow: str, title: str, note: str = "") -> None:
+    note_html = f'<p class="ct-section-note">{note}</p>' if note else ""
+    st.markdown(
+        f'<div class="ct-section"><p class="ct-eyebrow">{eyebrow}</p>'
+        f'<h2 class="ct-section-title">{title}</h2>{note_html}</div>',
+        unsafe_allow_html=True)
+
+
+def metric_strip(summary: dict) -> None:
+    cells = [
+        ("Frames", f"{summary['n_frames']}"),
+        ("Tracks", f"{summary['n_tracks']}"),
+        ("Divisions", f"{summary['n_divisions']}"),
+        ("Cells, first to last",
+         f"{summary['cells_first_frame']} to {summary['cells_last_frame']}"),
+        ("Median speed",
+         f"{summary['median_mean_speed_px_per_frame']}"
+         '<span class="ct-unit"> px/frame</span>'),
+    ]
+    body = "".join(
+        f'<div class="ct-strip-cell"><div class="ct-strip-value">{value}'
+        f'</div><div class="ct-strip-label">{label}</div></div>'
+        for label, value in cells)
+    st.markdown(f'<div class="ct-strip">{body}</div>',
+                unsafe_allow_html=True)
+
+
+def sidebar_label(text: str, note: str = "") -> None:
+    st.markdown(f'<p class="ct-side-label">{text}</p>',
+                unsafe_allow_html=True)
+    if note:
+        st.markdown(f'<p class="ct-side-note">{note}</p>',
+                    unsafe_allow_html=True)
+
+
 st.set_page_config(page_title="CellTrack AI", layout="wide")
-st.title("CellTrack AI")
-st.caption("Track fluorescent nuclei through time: identity, division "
-           "lineage and motility. Classical computer vision with global "
-           "assignment tracking. No neural network.")
+header()
 
 with st.sidebar:
-    st.header("Data")
+    sidebar_label("Data", "Start with the simulated demo, or upload your "
+                          "own fluorescence time-lapse.")
     source = st.radio("Sequence", ["Synthetic demo", "Upload frames"])
     uploaded = None
     if source == "Upload frames":
@@ -37,16 +220,17 @@ with st.sidebar:
             "ZIP of frames, multi-page TIFF, or multiple PNG/JPG/TIF frames",
             type=["zip", "tif", "tiff", "png", "jpg", "jpeg"],
             accept_multiple_files=True)
-    st.header("Segmentation")
+    sidebar_label("Segmentation", "How nuclei are found in each frame.")
     threshold_factor = st.slider("Threshold factor", 0.05, 1.5, 0.18, 0.01,
                                  help="Multiplier on the Otsu threshold. "
                                       "Lower keeps dimmer nuclei.")
     min_area = st.slider("Minimum nucleus area (pixels)", 10, 600, 110, 10)
     min_peak_distance = st.slider("Watershed seed spacing (pixels)", 3, 30, 10)
-    st.header("Tracking")
+    sidebar_label("Tracking", "How detections are linked across frames.")
     max_distance = st.slider("Max step distance (pixels/frame)", 5, 80, 30)
     max_gap = st.slider("Gap closing (missing frames)", 0, 4, 2)
-    st.header("Calibration (optional)")
+    sidebar_label("Calibration", "Optional. Leave at zero to keep results "
+                                 "in pixels and frames.")
     pixel_size = st.number_input("Pixel size (um per pixel, 0 = unset)",
                                  min_value=0.0, value=0.0, step=0.01)
     frame_interval = st.number_input("Frame interval (minutes, 0 = unset)",
@@ -63,8 +247,11 @@ def run_pipeline(frames_key: str, frames: list, seg: SegParams,
 
 frames = None
 if source == "Synthetic demo":
-    st.info("Built-in synthetic demo sequence. These are simulated blobs, "
-            "not microscopy data. Two cells divide during the sequence.")
+    st.markdown(
+        '<div class="ct-source-note"><p class="ct-eyebrow">Synthetic demo'
+        '</p>Built-in simulated sequence. These are simulated blobs, not '
+        'microscopy data. Two cells divide during the sequence.</div>',
+        unsafe_allow_html=True)
     frames = list(make_synthetic_sequence())
     frames_key = "synthetic"
 elif uploaded:
@@ -76,8 +263,8 @@ elif uploaded:
     except Exception as error:
         st.error(str(error))
 else:
-    st.write("Upload a frame sequence to begin, or switch to the synthetic "
-             "demo in the sidebar.")
+    section("No sequence loaded", "Upload a frame sequence to begin",
+            "Or switch to the synthetic demo in the sidebar.")
 
 if frames:
     seg_params = SegParams(threshold_factor=threshold_factor,
@@ -89,39 +276,47 @@ if frames:
         label_images, rows, divisions = run_pipeline(
             frames_key, frames, seg_params, track_params)
     summary = population_summary(rows, divisions, len(frames))
-    cols = st.columns(5)
-    cols[0].metric("Frames", summary["n_frames"])
-    cols[1].metric("Tracks", summary["n_tracks"])
-    cols[2].metric("Divisions", summary["n_divisions"])
-    cols[3].metric("Cells, first to last frame",
-                   f"{summary['cells_first_frame']} to "
-                   f"{summary['cells_last_frame']}")
-    cols[4].metric("Median speed (px/frame)",
-                   summary["median_mean_speed_px_per_frame"])
+    metric_strip(summary)
 
     tab_view, tab_motility, tab_tracks, tab_methods = st.tabs(
         ["Frame viewer", "Population and motility", "Tracks and lineage",
          "Methods and limits"])
 
     with tab_view:
+        section("Instrument panel", "Frame viewer",
+                "Outlines mark segmented nuclei. Numbers are track IDs. "
+                "Short trails show recent movement.")
         frame_index = st.slider("Frame", 0, len(frames) - 1, 0)
-        st.image(render_overlay(frames[frame_index],
-                                label_images[frame_index], rows, frame_index),
-                 caption=f"Frame {frame_index}: outlines, track IDs and "
-                         "recent trails")
-        st.download_button(
-            "Download annotated frame PNG",
-            overlay_png_bytes(frames[frame_index], label_images[frame_index],
-                              rows, frame_index),
-            file_name=f"celltrack_frame{frame_index}.png", mime="image/png")
-        if st.button("Prepare animated GIF"):
+        view_col, side_col = st.columns([0.74, 0.26], gap="large")
+        with view_col:
+            st.image(render_overlay(frames[frame_index],
+                                    label_images[frame_index], rows,
+                                    frame_index),
+                     caption=f"Frame {frame_index} of {len(frames) - 1}: "
+                             "outlines, track IDs and recent trails")
+        with side_col:
+            sidebar_label("Export")
             st.download_button(
-                "Download animated GIF",
-                overlay_gif_bytes(frames, label_images, rows),
-                file_name="celltrack.gif", mime="image/gif")
+                "Download annotated frame PNG",
+                overlay_png_bytes(frames[frame_index],
+                                  label_images[frame_index],
+                                  rows, frame_index),
+                file_name=f"celltrack_frame{frame_index}.png",
+                mime="image/png")
+            if st.button("Prepare animated GIF"):
+                st.download_button(
+                    "Download animated GIF",
+                    overlay_gif_bytes(frames, label_images, rows),
+                    file_name="celltrack.gif", mime="image/gif")
+            st.caption("Check this overlay before trusting any number. "
+                       "Merged outlines and swapped IDs are visible here "
+                       "first.")
 
     with tab_motility:
-        left, right = st.columns(2)
+        section("Population", "Growth and movement",
+                "Counts per frame, the spread of step speeds, and mean "
+                "squared displacement over time.")
+        left, right = st.columns(2, gap="large")
         left.plotly_chart(population_chart(
             population_over_time(rows, len(frames))), width="stretch")
         right.plotly_chart(speed_chart(step_speeds(rows)),
@@ -132,6 +327,9 @@ if frames:
                    "summary of movement, not a diffusion coefficient fit.")
 
     with tab_tracks:
+        section("Lineage", "Tracks and divisions",
+                "One row per track segment. Orange lineage rows were born "
+                "by division; the parent ID is recorded on each child.")
         summaries = summarize_tracks(
             rows,
             pixel_size_um=pixel_size or None,
@@ -142,17 +340,23 @@ if frames:
         if divisions:
             st.write("Division events (frame, parent track, child tracks):")
             st.dataframe(pd.DataFrame(divisions), width="stretch")
+        export_left, export_right = st.columns(2, gap="large")
         tracks_df = pd.DataFrame(rows)
-        st.download_button("Download tracks CSV",
-                           tracks_df.to_csv(index=False),
-                           file_name="celltrack_tracks.csv", mime="text/csv")
-        st.download_button(
-            "Download summary JSON",
-            json.dumps({"population": summary, "tracks": summaries,
-                        "divisions": divisions}, indent=2),
-            file_name="celltrack_summary.json", mime="application/json")
+        with export_left:
+            st.download_button("Download tracks CSV",
+                               tracks_df.to_csv(index=False),
+                               file_name="celltrack_tracks.csv",
+                               mime="text/csv")
+        with export_right:
+            st.download_button(
+                "Download summary JSON",
+                json.dumps({"population": summary, "tracks": summaries,
+                            "divisions": divisions}, indent=2),
+                file_name="celltrack_summary.json",
+                mime="application/json")
 
     with tab_methods:
+        section("Reference", "Methods and limits")
         st.markdown("""
 ### How it works
 1. Each frame is background-corrected with a wide Gaussian, smoothed,

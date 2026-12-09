@@ -13,38 +13,50 @@ from .segmentation import normalize, to_grayscale
 
 ACCENT = "#C05621"
 GREY = "#8A8A8A"
-DARK = "#2B2B2B"
+# Mid grey instead of near-black so lines stay visible on dark themes.
+DARK = "#8A8A8A"
+MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+SERIF = "Georgia, 'Times New Roman', Times, serif"
 
 
 def _style(fig: go.Figure, title: str, x_title: str, y_title: str) -> go.Figure:
     fig.update_layout(
-        title=title, xaxis_title=x_title, yaxis_title=y_title,
+        title=dict(text=title, font=dict(family=SERIF, size=17, color=GREY),
+                   x=0, xanchor="left"),
+        xaxis_title=x_title, yaxis_title=y_title,
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(color=GREY, size=12), margin=dict(l=50, r=20, t=50, b=45),
-        height=340, showlegend=False)
-    fig.update_xaxes(gridcolor="rgba(128,128,128,0.25)", zeroline=False)
-    fig.update_yaxes(gridcolor="rgba(128,128,128,0.25)", zeroline=False)
+        font=dict(family=MONO, color=GREY, size=11),
+        margin=dict(l=55, r=20, t=55, b=50),
+        height=340, showlegend=False,
+        hoverlabel=dict(bgcolor="rgba(40,40,40,0.92)", bordercolor=ACCENT,
+                        font=dict(family=MONO, color="#F2F2F2", size=11)))
+    axis = dict(gridcolor="rgba(128,128,128,0.18)", zeroline=False,
+                linecolor="rgba(128,128,128,0.45)", tickfont=dict(size=10),
+                title_font=dict(size=10))
+    fig.update_xaxes(**axis)
+    fig.update_yaxes(**axis)
     return fig
 
 
 def population_chart(population: list[dict]) -> go.Figure:
     fig = go.Figure(go.Scatter(
         x=[p["frame"] for p in population], y=[p["cells"] for p in population],
-        mode="lines+markers", line=dict(color=ACCENT, width=2.5),
-        marker=dict(size=4, color=DARK)))
+        mode="lines+markers", line=dict(color=ACCENT, width=2),
+        marker=dict(size=4, color=ACCENT)))
     return _style(fig, "Cells per frame", "Frame", "Cells")
 
 
 def speed_chart(speeds: list[float]) -> go.Figure:
-    fig = go.Figure(go.Histogram(x=speeds, nbinsx=24,
-                                 marker_color=ACCENT, opacity=0.85))
+    fig = go.Figure(go.Histogram(
+        x=speeds, nbinsx=24, marker_color=ACCENT, opacity=0.88,
+        marker_line=dict(color="rgba(128,128,128,0.5)", width=0.5)))
     return _style(fig, "Step speed distribution", "Pixels per frame", "Steps")
 
 
 def msd_chart(msd: list[dict]) -> go.Figure:
     fig = go.Figure(go.Scatter(
         x=[m["lag_frames"] for m in msd], y=[m["msd_px2"] for m in msd],
-        mode="lines+markers", line=dict(color=DARK, width=2.5),
+        mode="lines+markers", line=dict(color=GREY, width=2),
         marker=dict(size=5, color=ACCENT)))
     return _style(fig, "Mean squared displacement", "Lag (frames)",
                   "MSD (pixels squared)")
@@ -93,10 +105,12 @@ def render_overlay(frame: np.ndarray, labels: np.ndarray, rows: list[dict],
                  if frame_index - trail_length <= p["frame"] <= frame_index]
         if len(trail) > 1 and trail[-1]["frame"] == frame_index:
             draw.line([(p["x"], p["y"]) for p in trail],
-                      fill=(192, 86, 33), width=1)
+                      fill=(192, 86, 33), width=2)
     for row in current.values():
+        # Dark halo keeps IDs readable on bright nuclei.
         draw.text((row["x"] + 4, row["y"] - 6), str(row["track_id"]),
-                  fill=(255, 190, 120))
+                  fill=(255, 190, 120), stroke_width=2,
+                  stroke_fill=(20, 20, 20))
     return image
 
 
