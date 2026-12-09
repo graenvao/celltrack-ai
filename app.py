@@ -49,9 +49,9 @@ CSS = """
 @media (max-width: 900px) {
   .ct-header { grid-template-columns: minmax(0, 1fr); }
 }
-.ct-title {
-  font-family: var(--ct-serif);
-  font-weight: 500; font-size: clamp(2.4rem, 5.5vw, 3.9rem);
+div[data-testid="stMarkdownContainer"] h1.ct-title {
+  font-family: var(--ct-serif) !important;
+  font-weight: 500 !important; font-size: clamp(2.4rem, 5.5vw, 3.9rem);
   line-height: 1.05; letter-spacing: -0.015em; margin: 0;
 }
 .ct-title .ct-dot { color: #C05621; }
@@ -93,9 +93,9 @@ CSS = """
   opacity: 0.76; margin-top: 0.35rem;
 }
 .ct-section { margin: 0.6rem 0 1rem 0; }
-.ct-section-title {
-  font-family: var(--ct-serif);
-  font-weight: 400; font-size: 1.55rem; margin: 0; line-height: 1.15;
+div[data-testid="stMarkdownContainer"] h2.ct-section-title {
+  font-family: var(--ct-serif) !important;
+  font-weight: 400 !important; font-size: 1.55rem; margin: 0; line-height: 1.15;
 }
 .ct-section-note { font-size: 0.88rem; line-height: 1.5; opacity: 0.86; margin-top: 0.4rem; max-width: 46rem; }
 .ct-side-label {
@@ -155,7 +155,7 @@ def header() -> None:
 <div class="ct-header">
   <div class="ct-header-main">
     <p class="ct-eyebrow">Time-lapse cell tracking / Fluorescence nuclei</p>
-    <h1 class="ct-title">CellTrack AI<span class="ct-dot">.</span></h1>
+    <h1 class="ct-title" style='font-family: Newsreader, Georgia, "Times New Roman", Times, serif; font-weight: 500;'>CellTrack AI<span class="ct-dot">.</span></h1>
     <p class="ct-subtitle">Tracks each nucleus through a time-lapse
     sequence, records division lineage, and measures how cells move.
     Classical computer vision with global assignment tracking. No neural
@@ -190,7 +190,8 @@ def section(eyebrow: str, title: str, note: str = "") -> None:
     note_html = f'<p class="ct-section-note">{note}</p>' if note else ""
     st.markdown(
         f'<div class="ct-section"><p class="ct-eyebrow">{eyebrow}</p>'
-        f'<h2 class="ct-section-title">{title}</h2>{note_html}</div>',
+        f'<h2 class="ct-section-title" style="font-family: Newsreader, '
+        f'Georgia, serif; font-weight: 400;">{title}</h2>{note_html}</div>',
         unsafe_allow_html=True)
 
 
