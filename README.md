@@ -13,6 +13,15 @@ a cell once. It is deciding which detection in the next frame is the same
 cell, what to do when a cell is missed for a frame, and how to record a
 division so the lineage stays readable.
 
+## Live demo
+
+Try it here: https://graenvao-celltrack-ai.streamlit.app/
+
+The demo opens on a synthetic 30-frame sequence, clearly labelled as
+simulated, where 8 cells grow to 10 through 2 divisions. You can also
+upload your own time-lapse as a ZIP of frames, a multi-page TIFF, or a
+set of frame images.
+
 ## What it does
 
 - Segments nuclei in each frame with background correction, thresholding
