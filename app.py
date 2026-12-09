@@ -28,26 +28,35 @@ from src.visuals import (lineage_chart, msd_chart, overlay_gif_bytes,
 
 CSS = """
 <style>
-.block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1240px; }
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap");
+:root {
+  --ct-serif: "Newsreader", Georgia, "Times New Roman", Times, serif;
+  --ct-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.block-container { padding-top: 3.6rem; padding-bottom: 3rem; max-width: 1240px; }
 .ct-eyebrow {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--ct-mono);
   font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase;
-  opacity: 0.62; margin: 0 0 0.55rem 0;
+  line-height: 1.6; opacity: 0.76; margin: 0 0 0.55rem 0;
 }
 .ct-header {
-  display: flex; flex-wrap: wrap; gap: 1.5rem 3rem;
-  align-items: flex-end; justify-content: space-between;
+  display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(20rem, 0.88fr);
+  gap: 1.5rem 3rem; align-items: end;
   border-bottom: 1px solid rgba(128,128,128,0.45);
   padding-bottom: 1.4rem; margin-bottom: 1.4rem;
 }
+.ct-header-main { min-width: 0; }
+@media (max-width: 900px) {
+  .ct-header { grid-template-columns: minmax(0, 1fr); }
+}
 .ct-title {
-  font-family: Georgia, "Times New Roman", Times, serif;
-  font-weight: 400; font-size: clamp(2.4rem, 5.5vw, 3.9rem);
-  line-height: 1.02; letter-spacing: -0.015em; margin: 0;
+  font-family: var(--ct-serif);
+  font-weight: 500; font-size: clamp(2.4rem, 5.5vw, 3.9rem);
+  line-height: 1.05; letter-spacing: -0.015em; margin: 0;
 }
 .ct-title .ct-dot { color: #C05621; }
-.ct-subtitle { max-width: 34rem; margin: 0.85rem 0 0 0; font-size: 1rem; line-height: 1.55; opacity: 0.82; }
-.ct-readout { min-width: min(22rem, 100%); }
+.ct-subtitle { max-width: 34rem; margin: 0.85rem 0 0 0; font-size: 1rem; line-height: 1.55; opacity: 0.88; }
+.ct-readout { min-width: 0; width: 100%; }
 .ct-readout-grid {
   display: grid; grid-template-columns: repeat(3, 1fr);
   border-top: 1px solid rgba(128,128,128,0.45);
@@ -61,11 +70,11 @@ CSS = """
   font-size: 1.45rem; font-variant-numeric: tabular-nums; line-height: 1.1;
 }
 .ct-readout-label {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--ct-mono);
   font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase;
-  opacity: 0.62; margin-top: 0.3rem;
+  opacity: 0.76; margin-top: 0.3rem;
 }
-.ct-readout-note { font-size: 0.78rem; line-height: 1.45; opacity: 0.68; margin-top: 0.55rem; }
+.ct-readout-note { font-size: 0.78rem; line-height: 1.45; opacity: 0.8; margin-top: 0.55rem; }
 .ct-strip {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   border-top: 2px solid currentColor;
@@ -77,26 +86,26 @@ CSS = """
   border-left: 1px solid rgba(128,128,128,0.3); padding-left: 1rem;
 }
 .ct-strip-value { font-size: 1.7rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.ct-strip-value .ct-unit { font-size: 0.85rem; opacity: 0.6; }
+.ct-strip-value .ct-unit { font-size: 0.85rem; opacity: 0.74; }
 .ct-strip-label {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--ct-mono);
   font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase;
-  opacity: 0.62; margin-top: 0.35rem;
+  opacity: 0.76; margin-top: 0.35rem;
 }
 .ct-section { margin: 0.6rem 0 1rem 0; }
 .ct-section-title {
-  font-family: Georgia, "Times New Roman", Times, serif;
+  font-family: var(--ct-serif);
   font-weight: 400; font-size: 1.55rem; margin: 0; line-height: 1.15;
 }
-.ct-section-note { font-size: 0.88rem; line-height: 1.5; opacity: 0.75; margin-top: 0.4rem; max-width: 46rem; }
+.ct-section-note { font-size: 0.88rem; line-height: 1.5; opacity: 0.86; margin-top: 0.4rem; max-width: 46rem; }
 .ct-side-label {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--ct-mono);
   font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase;
   border-top: 1px solid rgba(128,128,128,0.45);
   padding-top: 0.9rem; margin: 1.5rem 0 0.35rem 0;
 }
 .ct-side-label:first-child { border-top: none; padding-top: 0; margin-top: 0.2rem; }
-.ct-side-note { font-size: 0.8rem; line-height: 1.45; opacity: 0.68; margin-bottom: 0.7rem; }
+.ct-side-note { font-size: 0.8rem; line-height: 1.45; opacity: 0.8; margin-bottom: 0.7rem; }
 .ct-source-note {
   border-left: 2px solid #C05621; padding: 0.15rem 0 0.15rem 0.9rem;
   font-size: 0.9rem; line-height: 1.55; margin-bottom: 1.2rem; max-width: 52rem;
@@ -106,7 +115,7 @@ div[data-testid="stTabs"] [role="tablist"] {
   gap: 1.6rem; border-bottom: 1px solid rgba(128,128,128,0.45);
 }
 div[data-testid="stTabs"] [role="tab"] {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--ct-mono);
   font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase;
   padding: 0.55rem 0.1rem;
 }
@@ -115,9 +124,14 @@ div[data-testid="stButton"] > button,
 div[data-testid="stDownloadButton"] > button {
   border-radius: 2px; border: 1px solid rgba(128,128,128,0.55);
   background: transparent; color: inherit;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase;
-  padding: 0.55rem 0.9rem; width: 100%;
+  font-family: var(--ct-mono);
+  font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 0.55rem 0.7rem; width: 100%; height: auto; min-height: 2.5rem;
+  white-space: normal; line-height: 1.35;
+}
+div[data-testid="stButton"] > button p,
+div[data-testid="stDownloadButton"] > button p {
+  white-space: normal; overflow-wrap: break-word; line-height: 1.35;
 }
 div[data-testid="stButton"] > button:hover,
 div[data-testid="stDownloadButton"] > button:hover {
@@ -139,7 +153,7 @@ def header() -> None:
     st.markdown(
         """
 <div class="ct-header">
-  <div>
+  <div class="ct-header-main">
     <p class="ct-eyebrow">Time-lapse cell tracking / Fluorescence nuclei</p>
     <h1 class="ct-title">CellTrack AI<span class="ct-dot">.</span></h1>
     <p class="ct-subtitle">Tracks each nucleus through a time-lapse
@@ -297,15 +311,15 @@ if frames:
         with side_col:
             sidebar_label("Export")
             st.download_button(
-                "Download annotated frame PNG",
+                "Annotated frame PNG",
                 overlay_png_bytes(frames[frame_index],
                                   label_images[frame_index],
                                   rows, frame_index),
                 file_name=f"celltrack_frame{frame_index}.png",
                 mime="image/png")
-            if st.button("Prepare animated GIF"):
+            if st.button("Prepare GIF"):
                 st.download_button(
-                    "Download animated GIF",
+                    "Animated GIF",
                     overlay_gif_bytes(frames, label_images, rows),
                     file_name="celltrack.gif", mime="image/gif")
             st.caption("Check this overlay before trusting any number. "
@@ -334,7 +348,52 @@ if frames:
             rows,
             pixel_size_um=pixel_size or None,
             frame_interval_min=frame_interval or None)
-        st.dataframe(pd.DataFrame(summaries), width="stretch")
+        summary_df = pd.DataFrame(summaries)
+        display_columns = [
+            "track_id", "parent_id", "start_frame", "end_frame",
+            "duration_frames", "path_length_px", "displacement_px",
+            "mean_speed_px_per_frame", "max_speed_px_per_frame",
+            "straightness", "mean_area_px", "area_change_pct",
+        ]
+        display_columns += [c for c in summary_df.columns
+                            if c not in display_columns + ["n_points"]]
+        summary_df = summary_df[display_columns]
+
+        def highlight_division_born(row):
+            if row["parent_id"]:
+                return ["background-color: rgba(192, 86, 33, 0.18); "
+                        "font-weight: 600"] * len(row)
+            return [""] * len(row)
+
+        st.dataframe(
+            summary_df.style.apply(highlight_division_born, axis=1),
+            width="stretch", hide_index=True,
+            column_config={
+                "track_id": st.column_config.NumberColumn(
+                    "Track", width="small", format="%d"),
+                "parent_id": st.column_config.NumberColumn(
+                    "Parent", width="small", format="%d"),
+                "start_frame": st.column_config.NumberColumn(
+                    "Start", width="small", format="%d"),
+                "end_frame": st.column_config.NumberColumn(
+                    "End", width="small", format="%d"),
+                "duration_frames": st.column_config.NumberColumn(
+                    "Frames", width="small", format="%d"),
+                "path_length_px": st.column_config.NumberColumn(
+                    "Path px", width="small", format="%.1f"),
+                "displacement_px": st.column_config.NumberColumn(
+                    "Displ. px", width="small", format="%.1f"),
+                "mean_speed_px_per_frame": st.column_config.NumberColumn(
+                    "Mean speed", width="small", format="%.3f"),
+                "max_speed_px_per_frame": st.column_config.NumberColumn(
+                    "Max speed", width="small", format="%.3f"),
+                "straightness": st.column_config.NumberColumn(
+                    "Straight.", width="small", format="%.3f"),
+                "mean_area_px": st.column_config.NumberColumn(
+                    "Mean area", width="small", format="%.0f"),
+                "area_change_pct": st.column_config.NumberColumn(
+                    "Area chg %", width="small", format="%.1f"),
+            })
         st.plotly_chart(lineage_chart(rows, divisions),
                         width="stretch")
         if divisions:
