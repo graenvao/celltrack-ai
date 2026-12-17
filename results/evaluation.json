@@ -15,6 +15,7 @@
   "tracking_params": {
     "max_distance": 30.0,
     "max_gap": 2,
+    "gap_penalty": 0.6,
     "division_max_distance": 45.0,
     "weight_area": 0.35,
     "weight_intensity": 0.2,
@@ -22,7 +23,7 @@
     "max_cost": 1.6,
     "division_max_area_ratio": 2.6,
     "division_min_area_ratio": 0.35,
-    "division_min_parent_length": 3,
+    "division_min_parent_length": 2,
     "division_max_child_area_ratio": 1.6,
     "division_min_separation_ratio": 0.75,
     "division_max_child_parent_area_ratio": 1.45,
@@ -42,32 +43,32 @@
         "f1": 0.9246
       },
       "links": {
-        "tp": 7638,
-        "fp": 710,
-        "fn": 736,
-        "precision": 0.9149,
-        "recall": 0.9121,
-        "f1": 0.9135
+        "tp": 7637,
+        "fp": 707,
+        "fn": 737,
+        "precision": 0.9153,
+        "recall": 0.912,
+        "f1": 0.9136
       },
       "divisions": {
-        "tp": 75,
+        "tp": 80,
         "fp": 2,
-        "fn": 19,
-        "precision": 0.974,
-        "recall": 0.7979,
-        "f1": 0.8772
+        "fn": 14,
+        "precision": 0.9756,
+        "recall": 0.8511,
+        "f1": 0.9091
       },
       "gt_tracks": 265,
-      "mean_fragments_per_gt_track": 1.208,
-      "mostly_tracked_share": 0.8113,
+      "mean_fragments_per_gt_track": 1.238,
+      "mostly_tracked_share": 0.8075,
       "role": "tuning",
       "image_shape": [
         700,
         1100
       ],
-      "predicted_tracks": 293,
-      "predicted_divisions": 77,
-      "runtime_seconds": 31.8
+      "predicted_tracks": 307,
+      "predicted_divisions": 82,
+      "runtime_seconds": 25.9
     },
     "02": {
       "frames": 92,
@@ -80,32 +81,32 @@
         "f1": 0.9193
       },
       "links": {
-        "tp": 22992,
-        "fp": 3067,
-        "fn": 1754,
-        "precision": 0.8823,
-        "recall": 0.9291,
-        "f1": 0.9051
+        "tp": 23006,
+        "fp": 3049,
+        "fn": 1740,
+        "precision": 0.883,
+        "recall": 0.9297,
+        "f1": 0.9057
       },
       "divisions": {
-        "tp": 127,
-        "fp": 56,
-        "fn": 82,
-        "precision": 0.694,
-        "recall": 0.6077,
-        "f1": 0.648
+        "tp": 141,
+        "fp": 61,
+        "fn": 68,
+        "precision": 0.698,
+        "recall": 0.6746,
+        "f1": 0.6861
       },
       "gt_tracks": 674,
       "mean_fragments_per_gt_track": 1.364,
-      "mostly_tracked_share": 0.8294,
+      "mostly_tracked_share": 0.8175,
       "role": "held_out",
       "image_shape": [
         700,
         1100
       ],
-      "predicted_tracks": 764,
-      "predicted_divisions": 183,
-      "runtime_seconds": 58.5
+      "predicted_tracks": 827,
+      "predicted_divisions": 202,
+      "runtime_seconds": 47.2
     }
   }
 }

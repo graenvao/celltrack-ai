@@ -85,6 +85,14 @@ def test_synthetic_sequence_shape_and_determinism():
     assert np.array_equal(a, b)
 
 
+def test_relabelled_masks_match_detection_areas():
+    labels, dets = segment_frame(blob_image([(45, 45), (115, 115)]))
+    assert [d["label"] for d in dets] == [1, 2]
+    for det in dets:
+        assert int((labels == det["label"]).sum()) == det["area"]
+    assert sorted(int(v) for v in np.unique(labels)) == [0, 1, 2]
+
+
 def test_synthetic_demo_pipeline_counts():
     from src.segmentation import segment_sequence
     from src.tracking import track_detections

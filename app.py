@@ -165,7 +165,7 @@ def header() -> None:
     <p class="ct-eyebrow">Evaluation readout</p>
     <div class="ct-readout-grid">
       <div class="ct-readout-cell">
-        <div class="ct-readout-value">0.905</div>
+        <div class="ct-readout-value">0.906</div>
         <div class="ct-readout-label">Link F1</div>
       </div>
       <div class="ct-readout-cell">
@@ -173,7 +173,7 @@ def header() -> None:
         <div class="ct-readout-label">Detection F1</div>
       </div>
       <div class="ct-readout-cell">
-        <div class="ct-readout-value">0.648</div>
+        <div class="ct-readout-value">0.686</div>
         <div class="ct-readout-label">Division F1</div>
       </div>
     </div>

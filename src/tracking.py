@@ -30,6 +30,10 @@ from scipy.optimize import linear_sum_assignment
 class TrackParams:
     max_distance: float = 30.0        # pixels, per frame step
     max_gap: int = 2                  # missing frames a track may survive
+    # Assignment uncertainty added per missing frame. Without it, the
+    # widening distance gate makes stale tracks artificially cheap and
+    # lets them claim newborn daughters from fresher explanations.
+    gap_penalty: float = 0.6
     # Wide candidate gate: daughters can land well away from the
     # predicted parent position. The confirmation score below, not
     # this gate, is what rejects most false divisions.
@@ -41,7 +45,7 @@ class TrackParams:
     # Children together should not be wildly larger than the parent.
     division_max_area_ratio: float = 2.6
     division_min_area_ratio: float = 0.35
-    division_min_parent_length: int = 3
+    division_min_parent_length: int = 2
     division_max_child_area_ratio: float = 1.6
     # Daughter centres must be well separated relative to the parent size.
     # Split fragments of one nucleus sit much closer together than real
@@ -98,6 +102,7 @@ def pair_cost(track: Track, det: dict, params: TrackParams) -> float | None:
         return None
     last = track.last
     cost = dist / gate
+    cost += params.gap_penalty * max(0, dt - 1)
     cost += params.weight_area * _log_ratio(det["area"], last["area"])
     cost += params.weight_intensity * _log_ratio(
         det.get("mean_intensity", 0.1), last.get("mean_intensity", 0.1))
@@ -106,7 +111,7 @@ def pair_cost(track: Track, det: dict, params: TrackParams) -> float | None:
     return cost
 
 
-def division_score(parent: Track, child_a: Track, child_b: Track) -> float:
+def _division_score_points(parent: Track, a: dict, b: dict) -> float:
     """Evidence score for a candidate division; higher is more plausible.
 
     Terms, all log ratios so they combine additively:
@@ -136,7 +141,6 @@ def division_score(parent: Track, child_a: Track, child_b: Track) -> float:
         area_trend = intensity_trend = 1.0
     score = math.log(max(intensity_trend, 1e-6)) \
         - math.log(max(area_trend, 1e-6))
-    a, b = child_a.points[0], child_b.points[0]
     child_ratio = max(a["area"], b["area"]) / max(1, min(a["area"], b["area"]))
     score -= 2.0 * math.log(child_ratio)
     area_sum_ratio = (a["area"] + b["area"]) / max(last["area"], 1)
@@ -148,12 +152,21 @@ def division_score(parent: Track, child_a: Track, child_b: Track) -> float:
     return score
 
 
+def division_score(parent: Track, child_a: Track, child_b: Track) -> float:
+    """Confirmation score for two child tracks' first observations."""
+    return _division_score_points(parent, child_a.points[0],
+                                  child_b.points[0])
+
+
 class Tracker:
     def __init__(self, params: TrackParams | None = None):
         self.params = params or TrackParams()
         self.tracks: list[Track] = []
         self.divisions: list[dict] = []
         self._next_id = 1
+        # Case A divisions remember which child was the Hungarian
+        # continuation, so rollback can restore that exact link.
+        self._division_continuations: dict[tuple[int, int], int] = {}
 
     def _new_track(self, det: dict, parent_id: int = 0) -> Track:
         track = Track(track_id=self._next_id, parent_id=parent_id,
@@ -260,15 +273,17 @@ class Tracker:
                     continue
                 if self._division_ok(track, matched_det, det):
                     py, px = track.predict(frame_index)
-                    # Score by how well the child midpoint matches the
-                    # predicted parent position, so competing parents
-                    # are resolved in favour of the best explanation.
+                    # Rank by the same evidence used later for
+                    # confirmation. Midpoint distance is only a
+                    # tie-break; ranking by midpoint alone lets a weak
+                    # candidate consume a daughter and then fail.
+                    score = _division_score_points(track, matched_det, det)
                     dist = math.hypot(
                         (matched_det["y"] + det["y"]) / 2 - py,
                         (matched_det["x"] + det["x"]) / 2 - px)
-                    candidates.append((dist, track, matched_det, det))
-        for dist, track, matched_det, det in sorted(candidates,
-                                                    key=lambda c: c[0]):
+                    candidates.append((score, dist, track, matched_det, det))
+        for score, dist, track, matched_det, det in sorted(
+                candidates, key=lambda c: (-c[0], c[1])):
             if track.track_id in used_parents or id(det) in consumed:
                 continue
             used_parents.add(track.track_id)
@@ -283,6 +298,8 @@ class Tracker:
             self.divisions.append({
                 "frame": frame_index, "parent_id": track.track_id,
                 "child_ids": [child_a.track_id, child_b.track_id]})
+            key = tuple(sorted((child_a.track_id, child_b.track_id)))
+            self._division_continuations[key] = child_a.track_id
         # Case B: parent unmatched, two unmatched detections near it.
         remaining = [d for d in detections if id(d) not in matched_dets]
         if len(remaining) < 2:
@@ -303,12 +320,15 @@ class Tracker:
             for i in range(len(near)):
                 for j in range(i + 1, len(near)):
                     if self._division_ok(track, near[i], near[j]):
+                        score = _division_score_points(
+                            track, near[i], near[j])
                         dist = math.hypot(
                             (near[i]["y"] + near[j]["y"]) / 2 - py,
                             (near[i]["x"] + near[j]["x"]) / 2 - px)
-                        pair_candidates.append((dist, track, near[i], near[j]))
-        for dist, track, det_a, det_b in sorted(pair_candidates,
-                                                key=lambda c: c[0]):
+                        pair_candidates.append(
+                            (score, dist, track, near[i], near[j]))
+        for score, dist, track, det_a, det_b in sorted(
+                pair_candidates, key=lambda c: (-c[0], c[1])):
             if track.track_id in used_parents:
                 continue
             if id(det_a) in matched_dets or id(det_b) in matched_dets:
@@ -351,16 +371,37 @@ class Tracker:
                 weak = division_score(parent, kids[0], kids[1]) \
                     < self.params.division_min_score
                 for kid in kids:
-                    span = kid.points[-1]["frame"] - kid.points[0]["frame"] + 1
+                    # Persistence means actual observations, not the
+                    # elapsed span. Two sightings three frames apart
+                    # are still only two sightings.
                     censored = kid.points[-1]["frame"] >= n_frames - 1 \
                         or kid.track_id in dividing
-                    if span < minimum and not censored:
+                    if len(kid.points) < minimum and not censored:
                         weak = True
                 if not weak:
                     continue
-                pp = parent.points[-1]
-                merge = min(kids, key=lambda k: math.hypot(
-                    k.points[0]["y"] - pp["y"], k.points[0]["x"] - pp["x"]))
+                key = tuple(sorted(division["child_ids"]))
+                continuation_id = self._division_continuations.pop(key, None)
+                feasible = []
+                for kid in kids:
+                    cost = pair_cost(parent, kid.points[0], self.params)
+                    if cost is not None and cost <= self.params.max_cost:
+                        feasible.append((cost, kid))
+                merge = None
+                if continuation_id is not None:
+                    merge = next((kid for _, kid in feasible
+                                  if kid.track_id == continuation_id), None)
+                if merge is None and feasible:
+                    merge = min(feasible, key=lambda item: item[0])[1]
+                if merge is None:
+                    # Neither child is a legal continuation. End the
+                    # parent and detach both children rather than
+                    # inventing a link the assignment gate forbids.
+                    for kid in kids:
+                        kid.parent_id = 0
+                    self.divisions.remove(division)
+                    changed = True
+                    break
                 other = [k for k in kids if k is not merge][0]
                 parent.points.extend(merge.points)
                 parent.points.sort(key=lambda point: point["frame"])

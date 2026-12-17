@@ -230,3 +230,113 @@ def test_rows_have_track_and_parent_ids():
     rows = track_detections(frames).rows()
     assert all("track_id" in r and "parent_id" in r for r in rows)
     assert [r["frame"] for r in rows] == [0, 1, 2]
+
+
+def test_weaker_midpoint_winner_does_not_block_stronger_parent():
+    # The left parent's midpoint is slightly closer, but its candidate
+    # fails confirmation. Score-aware ranking must let the right
+    # parent claim the shared daughter instead of losing both events.
+    frames = [[det(f, 1, 100, 100, area=400),
+               det(f, 2, 100, 140, area=400)] for f in range(5)]
+    for f in range(5, 8):
+        frames.append([det(f, 1, 100, 90, area=380),
+                       det(f, 2, 100, 120, area=240),
+                       det(f, 3, 100, 145, area=240)])
+    tracker = track_detections(frames)
+    assert len(tracker.divisions) == 1
+    division = tracker.divisions[0]
+    parent = next(t for t in tracker.tracks
+                  if t.track_id == division["parent_id"])
+    assert parent.points[-1]["x"] == 140
+    children = [t for t in tracker.tracks
+                if t.parent_id == division["parent_id"]]
+    assert sorted(t.points[0]["x"] for t in children) == [120, 145]
+    left = next(t for t in tracker.tracks
+                if t.points[0]["x"] == 100 and t.parent_id == 0)
+    assert left.points[-1]["x"] == 90
+
+
+def test_two_observations_over_three_frames_are_insufficient():
+    frames = [[det(f, 1, 100, 100, area=400)] for f in range(5)]
+    frames.append([det(5, 1, 100, 85, area=240),
+                   det(5, 2, 100, 115, area=240)])
+    frames.append([det(6, 1, 100, 85, area=240)])
+    frames.append([det(7, 1, 100, 85, area=240),
+                   det(7, 2, 100, 115, area=240)])
+    frames.append([det(8, 1, 100, 85, area=240)])
+    frames.append([det(9, 1, 100, 85, area=240)])
+    tracker = track_detections(frames)
+    assert tracker.divisions == []
+
+
+def test_three_actual_observations_with_gap_are_sufficient():
+    frames = [[det(f, 1, 100, 100, area=400)] for f in range(5)]
+    frames.append([det(5, 1, 100, 85, area=240),
+                   det(5, 2, 100, 115, area=240)])
+    frames.append([det(6, 1, 100, 85, area=240)])
+    frames.append([det(7, 1, 100, 85, area=240),
+                   det(7, 2, 100, 115, area=240)])
+    frames.append([det(8, 1, 100, 85, area=240),
+                   det(8, 2, 100, 115, area=240)])
+    frames.append([det(9, 1, 100, 85, area=240)])
+    tracker = track_detections(frames)
+    assert len(tracker.divisions) == 1
+
+
+def test_rejected_case_b_does_not_create_forbidden_link():
+    frames = [[det(f, 1, 100, 100, area=400)] for f in range(5)]
+    frames.append([det(5, 1, 100, 65, area=240),
+                   det(5, 2, 100, 135, area=240)])
+    frames.append([])
+    tracker = track_detections(frames)
+    assert tracker.divisions == []
+    parent = next(t for t in tracker.tracks if t.points[0]["frame"] == 0)
+    assert parent.points[-1]["frame"] == 4
+    assert all(t.parent_id == 0 for t in tracker.tracks)
+
+
+def test_stale_track_does_not_beat_fresher_track_by_default():
+    # The stale track predicts the detection exactly, but it has been
+    # missing for two frames. Gap uncertainty must let the fresher
+    # nearby track win instead of the stale track claiming the cell.
+    frames = [
+        [det(0, 1, 100, 100), det(0, 2, 100, 70)],
+        [det(1, 1, 100, 78)],
+        [det(2, 1, 100, 85)],
+        [det(3, 1, 100, 100)],
+    ]
+    tracker = track_detections(frames)
+    winner = next(t for t in tracker.tracks
+                  if t.points[-1]["frame"] == 3)
+    assert winner.points[0]["x"] == 70
+    stale = next(t for t in tracker.tracks
+                 if t.points[0]["x"] == 100)
+    assert stale.points[-1]["frame"] == 0
+
+
+def test_legitimate_gap_still_relinks_with_penalty():
+    frames = [[det(0, 1, 100, 100)], [det(1, 1, 100, 103)], [],
+              [det(3, 1, 100, 109)], [det(4, 1, 100, 112)]]
+    tracker = track_detections(frames)
+    assert len(tracker.tracks) == 1
+    assert [point["frame"] for point in tracker.tracks[0].points] == \
+        [0, 1, 3, 4]
+
+
+def test_two_frame_parent_can_divide():
+    frames = [[det(f, 1, 100, 100, area=400)] for f in range(2)]
+    for f in range(2, 5):
+        frames.append([det(f, 1, 92, 96, area=240),
+                       det(f, 2, 108, 105, area=230)])
+    tracker = track_detections(frames)
+    assert len(tracker.divisions) == 1
+    assert tracker.divisions[0]["frame"] == 2
+
+
+def test_one_frame_parent_still_cannot_divide():
+    frames = [[det(0, 1, 100, 100, area=400)]]
+    for f in range(1, 4):
+        frames.append([det(f, 1, 92, 96, area=240),
+                       det(f, 2, 108, 105, area=230)])
+    tracker = track_detections(frames)
+    assert tracker.divisions == []

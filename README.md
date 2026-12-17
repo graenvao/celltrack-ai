@@ -69,10 +69,13 @@ one benchmark sequence (see below) and then frozen. Key defaults:
 background subtraction with a Gaussian of sigma 15, Otsu threshold scaled
 by 0.18, minimum nucleus area 110 pixels, watershed seed spacing 10
 pixels, maximum step distance 30 pixels per frame, gap closing up to 2
-frames, daughter separation at least 0.75 times the parent equivalent
-diameter, both daughters observed for at least 3 frames, division
-candidates allowed up to 45 pixels from the predicted parent position,
-and a division confirmation score floor of -0.9. The score adds the
+frames with an assignment uncertainty penalty of 0.6 per missing frame,
+daughter separation at least 0.75 times the parent equivalent
+diameter, parent segments of at least 2 frames, both daughters observed
+for at least 3 frames, division candidates allowed up to 45 pixels from
+the predicted parent position, and a division confirmation score floor
+of -0.9. Competing division candidates are ranked by that same score,
+with midpoint distance only as a tie-break. The score adds the
 log intensity trend minus the log area trend of the parent's final
 frame against its recent history, then subtracts penalties for unequal
 daughter areas, combined daughter area above 1.4 times the parent, and
@@ -107,22 +110,26 @@ length. These are not the official CTC TRA or SEG scores.
 
 | Sequence | Role | Frames | Detection P / R / F1 | Link P / R / F1 | Division P / R / F1 | Mostly tracked | Runtime |
 |---|---|---|---|---|---|---|---|
-| 01 | tuning | 92 | 0.922 / 0.928 / 0.925 | 0.915 / 0.912 / 0.914 | 0.974 / 0.798 / 0.877 | 0.811 | 32 s |
-| 02 | held out | 92 | 0.892 / 0.949 / 0.919 | 0.882 / 0.929 / 0.905 | 0.694 / 0.608 / 0.648 | 0.829 | 59 s |
+| 01 | tuning | 92 | 0.922 / 0.928 / 0.925 | 0.915 / 0.912 / 0.914 | 0.976 / 0.851 / 0.909 | 0.808 | 26 s |
+| 02 | held out | 92 | 0.892 / 0.949 / 0.919 | 0.883 / 0.930 / 0.906 | 0.698 / 0.675 / 0.686 | 0.818 | 47 s |
 
 Detection and linking hold up well on the denser held-out sequence.
 Division detection is still the weakest part, and it is harder on the
 denser held-out sequence than on the tuning sequence. On the tuning
-sequence only 2 of 77 predicted divisions are false, both a continuing
-cell paired with a nearby unrelated cell. Of the 19 missed divisions,
-6 have a daughter or the parent undetected at the division frame, and
-the rest are mostly daughters that land far from the predicted parent,
-are claimed by another track, come from a fragmented parent track, or
-fail the confirmation score. The strict matching rule also gives no
-partial credit when one child is wrong. Full
-counts are in `results/evaluation.json`. To reproduce, download the
-dataset from the Cell Tracking Challenge website, unzip it under
-`data/raw/`, and run `python scripts/evaluate.py`.
+sequence only 2 of 82 predicted divisions are false, both a continuing
+cell paired with a nearby unrelated cell. A failure funnel over the 94
+ground-truth divisions on sequence 01 attributes the 14 misses to
+segmentation misses at an endpoint (6), geometry gates (4), a parent
+segment that is still too short (2), a daughter claimed by another
+track (1), and the confirmation score (1). The strict matching rule
+also gives no partial credit when one child is wrong. Full counts are
+in `results/evaluation.json`. To reproduce, download the dataset from
+the Cell Tracking Challenge website, unzip it under `data/raw/`, and
+run `python scripts/evaluate.py` for sequence 01. Sequence 02 requires
+the explicit held-out opt-in:
+`python scripts/evaluate.py --sequence 02 --include-held-out`.
+The sequence 01 funnel can be reproduced with
+`python scripts/diagnose_divisions.py`.
 
 Dataset credit: Cell Tracking Challenge, Fluo-N2DL-HeLa training data,
 https://data.celltrackingchallenge.net/training-datasets/Fluo-N2DL-HeLa.zip
@@ -146,12 +153,14 @@ src/segmentation.py     Per-frame nuclei segmentation
 src/tracking.py         Assignment tracking, gap closing, divisions
 src/analysis.py         Motility and population metrics
 src/evaluation.py       Detection, link and division scoring
+src/diagnostics.py      Division failure-funnel instrumentation
 src/synthetic.py        Deterministic synthetic demo sequence
 src/io_utils.py         Upload loading with size guards
 src/visuals.py          Overlays and charts
 scripts/evaluate.py     Benchmark evaluation on CTC data
-results/                Evaluation JSON and summary table
-tests/                  48 pytest tests
+scripts/diagnose_divisions.py  Division failure funnel
+results/                Evaluation JSON and summary tables
+tests/                  65 pytest tests
 ```
 
 Run the tests with `python -m pytest -q`.

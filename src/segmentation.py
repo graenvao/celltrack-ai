@@ -108,7 +108,10 @@ def segment_frame(image: np.ndarray, params: SegParams | None = None,
         labels = cc_label(mask)
 
     detections: list[dict] = []
-    keep = np.zeros_like(labels, dtype=np.int32)
+    # Relabel through one lookup table. Scanning the full image once
+    # per accepted nucleus is O(pixels * nuclei) and dominates dense
+    # frames; the lookup preserves labels and detection order exactly.
+    lookup = np.zeros(int(labels.max()) + 1, dtype=np.int32)
     next_label = 1
     for region in regionprops(labels, intensity_image=norm):
         if region.area < p.min_area or region.area > p.max_area:
@@ -117,6 +120,10 @@ def segment_frame(image: np.ndarray, params: SegParams | None = None,
             continue
         y, x = region.centroid
         minr, minc, maxr, maxc = region.bbox
+        try:
+            equivalent_diameter = region.equivalent_diameter_area
+        except AttributeError:
+            equivalent_diameter = region.equivalent_diameter
         detections.append({
             "frame": int(frame_index),
             "label": int(next_label),
@@ -125,13 +132,13 @@ def segment_frame(image: np.ndarray, params: SegParams | None = None,
             "area": int(region.area),
             "mean_intensity": float(region.intensity_mean),
             "eccentricity": float(region.eccentricity),
-            "equivalent_diameter": float(getattr(region, "equivalent_diameter_area", region.equivalent_diameter)),
+            "equivalent_diameter": float(equivalent_diameter),
             "bbox_min_row": int(minr), "bbox_min_col": int(minc),
             "bbox_max_row": int(maxr), "bbox_max_col": int(maxc),
         })
-        keep[labels == region.label] = next_label
+        lookup[region.label] = next_label
         next_label += 1
-    return keep, detections
+    return lookup[labels], detections
 
 
 def segment_sequence(frames, params: SegParams | None = None,
