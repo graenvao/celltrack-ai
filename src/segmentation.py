@@ -27,8 +27,12 @@ class SegParams:
     threshold_percentile: float = 90.0
     # Multiply the Otsu threshold by this factor. Values above 1 keep only
     # brighter cores, which helps when background fluorescence is uneven.
-    threshold_factor: float = 0.18
-    min_area: int = 110
+    threshold_factor: float = 0.16
+    min_area: int = 70
+    # Pre-watershed small-object filter, kept separate from min_area
+    # so small bright daughters survive to the watershed while noise
+    # specks are removed before marker placement.
+    small_object_min_area: int = 23
     max_area: int = 20000
     min_peak_distance: int = 10
     max_eccentricity: float = 0.99
@@ -58,8 +62,13 @@ def normalize(image: np.ndarray) -> np.ndarray:
 
 
 def segment_frame(image: np.ndarray, params: SegParams | None = None,
-                  frame_index: int = 0) -> tuple[np.ndarray, list[dict]]:
-    """Segment one frame. Returns (label image int32, detection dicts)."""
+                  frame_index: int = 0, return_markers: bool = False):
+    """Segment one frame. Returns (label image int32, detection dicts).
+
+    With return_markers, also returns the watershed marker coords
+    (N x 2 array) used to seed the watershed, for marker-coverage
+    diagnostics.
+    """
     p = params or SegParams()
     gray = to_grayscale(image)
     norm = normalize(gray)
@@ -73,8 +82,10 @@ def segment_frame(image: np.ndarray, params: SegParams | None = None,
     smooth = gaussian(corrected, sigma=p.blur_sigma, mode="nearest") \
         if p.blur_sigma > 0 else corrected
 
+    empty = (np.zeros(gray.shape, dtype=np.int32), [])
     if float(smooth.max()) <= 0:
-        return np.zeros(gray.shape, dtype=np.int32), []
+        return empty + (np.zeros((0, 2), dtype=int),) \
+            if return_markers else empty
 
     if p.threshold_method == "percentile":
         thr = float(np.percentile(smooth, p.threshold_percentile))
@@ -84,16 +95,19 @@ def segment_frame(image: np.ndarray, params: SegParams | None = None,
         raise ValueError(f"Unknown threshold method: {p.threshold_method}")
     mask = smooth > thr
     if not mask.any():
-        return np.zeros(gray.shape, dtype=np.int32), []
+        return empty + (np.zeros((0, 2), dtype=int),) \
+            if return_markers else empty
 
     mask = ndi.binary_fill_holes(mask)
     mask = opening(mask, disk(1))
     small = cc_label(mask)
     sizes = np.bincount(small.ravel())
-    mask = mask & (sizes[small] >= max(8, p.min_area // 3))
+    mask = mask & (sizes[small] >= max(8, p.small_object_min_area))
     if not mask.any():
-        return np.zeros(gray.shape, dtype=np.int32), []
+        return empty + (np.zeros((0, 2), dtype=int),) \
+            if return_markers else empty
 
+    coords = np.zeros((0, 2), dtype=int)
     if p.use_watershed:
         distance = ndi.distance_transform_edt(mask)
         coords = peak_local_max(distance, min_distance=p.min_peak_distance,
@@ -138,6 +152,8 @@ def segment_frame(image: np.ndarray, params: SegParams | None = None,
         })
         lookup[region.label] = next_label
         next_label += 1
+    if return_markers:
+        return lookup[labels], detections, coords
     return lookup[labels], detections
 
 

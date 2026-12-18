@@ -5,8 +5,9 @@
     "background_sigma": 15.0,
     "threshold_method": "otsu",
     "threshold_percentile": 90.0,
-    "threshold_factor": 0.18,
-    "min_area": 110,
+    "threshold_factor": 0.16,
+    "min_area": 70,
+    "small_object_min_area": 23,
     "max_area": 20000,
     "min_peak_distance": 10,
     "max_eccentricity": 0.99,
@@ -28,47 +29,54 @@
     "division_min_separation_ratio": 0.75,
     "division_max_child_parent_area_ratio": 1.45,
     "division_min_child_persistence": 3,
-    "division_min_score": -0.9
+    "division_min_score": -0.9,
+    "division_relax_min_score": -0.7,
+    "division_relaxed_max_distance": 50.0,
+    "division_relaxed_max_child_area_ratio": 1.6,
+    "division_relaxed_min_separation_ratio": 0.6,
+    "division_relaxed_min_parent_length": 1,
+    "division_relaxed_min_score": -0.9,
+    "division_relaxed_min_persistence": 1000000000
   },
   "note": "Defaults tuned on sequence 01 only. Sequence 02 uses the same defaults and is held out from tuning, although it has been evaluated in earlier passes. Scores are the plain definitions in src/evaluation.py, not official CTC TRA or SEG scores.",
   "sequences": {
     "01": {
       "frames": 92,
       "detection": {
-        "tp": 8013,
-        "fp": 680,
-        "fn": 626,
-        "precision": 0.9218,
-        "recall": 0.9275,
-        "f1": 0.9246
+        "tp": 8082,
+        "fp": 767,
+        "fn": 557,
+        "precision": 0.9133,
+        "recall": 0.9355,
+        "f1": 0.9243
       },
       "links": {
-        "tp": 7637,
-        "fp": 707,
-        "fn": 737,
-        "precision": 0.9153,
-        "recall": 0.912,
+        "tp": 7706,
+        "fp": 790,
+        "fn": 668,
+        "precision": 0.907,
+        "recall": 0.9202,
         "f1": 0.9136
       },
       "divisions": {
-        "tp": 80,
-        "fp": 2,
-        "fn": 14,
-        "precision": 0.9756,
-        "recall": 0.8511,
-        "f1": 0.9091
+        "tp": 87,
+        "fp": 1,
+        "fn": 7,
+        "precision": 0.9886,
+        "recall": 0.9255,
+        "f1": 0.956
       },
       "gt_tracks": 265,
-      "mean_fragments_per_gt_track": 1.238,
-      "mostly_tracked_share": 0.8075,
+      "mean_fragments_per_gt_track": 1.2,
+      "mostly_tracked_share": 0.8377,
       "role": "tuning",
       "image_shape": [
         700,
         1100
       ],
-      "predicted_tracks": 307,
-      "predicted_divisions": 82,
-      "runtime_seconds": 25.9
+      "predicted_tracks": 317,
+      "predicted_divisions": 88,
+      "runtime_seconds": 25.8
     }
   }
 }

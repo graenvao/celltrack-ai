@@ -11,7 +11,8 @@ import math
 from collections import Counter, defaultdict
 
 from .evaluation import evaluate, match_frame
-from .tracking import Track, Tracker, _division_score_points
+from .tracking import Track, Tracker, _division_score_points, \
+    division_geometry
 
 
 class InstrumentedTracker(Tracker):
@@ -113,34 +114,8 @@ class InstrumentedTracker(Tracker):
 
 def _geometry_failures(tracker: Tracker, parent: Track,
                        child_a: dict, child_b: dict) -> list[str]:
-    p = tracker.params
-    failures = []
-    py, px = parent.predict(child_a["frame"])
-    for index, child in enumerate((child_a, child_b), start=1):
-        if math.hypot(child["y"] - py, child["x"] - px) > \
-                p.division_max_distance:
-            failures.append(f"daughter_{index}_distance")
-        if child["area"] > p.division_max_child_parent_area_ratio * \
-                parent.last["area"]:
-            failures.append(f"daughter_{index}_parent_area_ratio")
-    if len(parent.points) < p.division_min_parent_length:
-        failures.append("parent_too_short")
-    separation = math.hypot(child_a["y"] - child_b["y"],
-                            child_a["x"] - child_b["x"])
-    parent_diameter = 2.0 * math.sqrt(max(parent.last["area"], 1) / math.pi)
-    if separation < p.division_min_separation_ratio * parent_diameter:
-        failures.append("daughter_separation")
-    child_ratio = max(child_a["area"], child_b["area"]) / max(
-        1, min(child_a["area"], child_b["area"]))
-    if child_ratio > p.division_max_child_area_ratio:
-        failures.append("daughter_area_ratio")
-    combined_ratio = (child_a["area"] + child_b["area"]) / max(
-        parent.last["area"], 1)
-    if combined_ratio < p.division_min_area_ratio:
-        failures.append("combined_area_too_small")
-    if combined_ratio > p.division_max_area_ratio:
-        failures.append("combined_area_too_large")
-    return failures
+    return division_geometry(parent, child_a, child_b,
+                             tracker.params)["failures"]
 
 
 def _endpoint_evidence(frame: int, gt_id: int, detections: list[dict],
@@ -186,27 +161,15 @@ def _endpoint_evidence(frame: int, gt_id: int, detections: list[dict],
     }
 
 
-def _geometry_evidence(parent: Track, child_a: dict, child_b: dict) -> dict:
-    py, px = parent.predict(child_a["frame"])
-    parent_diameter = 2.0 * math.sqrt(max(parent.last["area"], 1) / math.pi)
-    separation = math.hypot(child_a["y"] - child_b["y"],
-                            child_a["x"] - child_b["x"])
-    return {
-        "daughter_distances": [
-            math.hypot(child["y"] - py, child["x"] - px)
-            for child in (child_a, child_b)
-        ],
-        "daughter_parent_area_ratios": [
-            child["area"] / max(parent.last["area"], 1)
-            for child in (child_a, child_b)
-        ],
-        "daughter_separation": separation,
-        "daughter_separation_ratio": separation / parent_diameter,
-        "daughter_area_ratio": max(child_a["area"], child_b["area"]) / max(
-            1, min(child_a["area"], child_b["area"])),
-        "combined_area_ratio": (child_a["area"] + child_b["area"]) / max(
-            parent.last["area"], 1),
-    }
+def _geometry_evidence(parent: Track, child_a: dict, child_b: dict,
+                       params=None) -> dict:
+    from .tracking import TrackParams
+    geometry = division_geometry(parent, child_a, child_b,
+                                 params or TrackParams())
+    return {key: geometry[key] for key in (
+        "daughter_distances", "daughter_parent_area_ratios",
+        "daughter_separation", "daughter_separation_ratio",
+        "daughter_area_ratio", "combined_area_ratio")}
 
 
 def _ownership_pattern(parent_track_id: int | None,
@@ -297,7 +260,8 @@ def _candidate_rank(tracker: InstrumentedTracker, record: dict,
             py, px = track.predict(frame)
             near = [det for det in remaining
                     if math.hypot(det["y"] - py, det["x"] - px)
-                    <= tracker.params.division_max_distance]
+                    <= max(tracker.params.division_max_distance,
+                           tracker.params.division_relaxed_max_distance)]
             for i in range(len(near)):
                 for j in range(i + 1, len(near)):
                     if tracker._division_ok(track, near[i], near[j]):
@@ -465,12 +429,14 @@ def build_division_funnel(tracker: InstrumentedTracker,
             event["geometry_failures"] = _geometry_failures(
                 tracker, parent_track, daughter_dets[0], daughter_dets[1])
             event["geometry_evidence"] = _geometry_evidence(
-                parent_track, daughter_dets[0], daughter_dets[1])
+                parent_track, daughter_dets[0], daughter_dets[1],
+                tracker.params)
             event["candidate_score"] = _division_score_points(
                 parent_track, daughter_dets[0], daughter_dets[1])
         parent_ready = parent_track is not None and \
-            len(parent_track.points) >= \
-            tracker.params.division_min_parent_length
+            len(parent_track.points) >= min(
+                tracker.params.division_min_parent_length,
+                tracker.params.division_relaxed_min_parent_length)
         event["stages"]["parent_track_ready"] = parent_ready
         if not parent_ready:
             event["failure_stage"] = "parent_track"
@@ -517,7 +483,10 @@ def build_division_funnel(tracker: InstrumentedTracker,
 
         detections = detections_by_frame[event_frame]
         geometry_failures = event["geometry_failures"]
-        geometry_passes = not geometry_failures
+        by_label = {det.get("label"): det for det in detections}
+        geometry_passes = tracker._division_ok(
+            parent_track, by_label[daughter_labels[0]],
+            by_label[daughter_labels[1]])
         event["stages"]["geometry_passes"] = geometry_passes
         if not geometry_passes:
             event["failure_stage"] = "geometry"
@@ -668,3 +637,28 @@ def build_division_funnel(tracker: InstrumentedTracker,
             "classified_false_negatives": len(failures),
         },
     }
+
+
+def marker_coverage(frames, gt_label_images, seg_params=None) -> dict:
+    """Strict secondary metric: watershed marker coverage of GT cells.
+
+    For every ground-truth marker in every frame, whether at least
+    one watershed seed falls inside it. Low coverage means the
+    watershed cannot separate that cell no matter the tracking.
+    Diagnostic only; never a headline claim.
+    """
+    from .segmentation import segment_frame
+
+    total = covered = 0
+    for frame, gt in zip(frames, gt_label_images):
+        _, _, coords = segment_frame(frame, seg_params,
+                                     return_markers=True)
+        marker_gt = set()
+        for y, x in coords:
+            if gt[y, x] > 0:
+                marker_gt.add(int(gt[y, x]))
+        gt_ids = {int(v) for v in set(gt.ravel().tolist()) if v > 0}
+        total += len(gt_ids)
+        covered += len(gt_ids & marker_gt)
+    return {"gt_cells": total, "covered": covered,
+            "coverage": round(covered / total, 4) if total else 0.0}

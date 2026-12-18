@@ -9,6 +9,6 @@ TRA or SEG scores.
 
 | Sequence | Role | Frames | Detection F1 | Link F1 | Division F1 | Mostly tracked | Runtime (s) |
 |---|---|---|---|---|---|---|---|
-| 01 | tuning | 92 | 0.9246 | 0.9136 | 0.9091 | 0.8075 | 25.9 |
+| 01 | tuning | 92 | 0.9243 | 0.9136 | 0.956 | 0.8377 | 25.8 |
 
 Full precision, recall and counts are in `evaluation.json` in this folder.

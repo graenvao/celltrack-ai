@@ -61,6 +61,23 @@ class TrackParams:
     # log-ratio sum, so 0 means the evidence is neutral; real divisions
     # usually score well above this floor and false ones below it.
     division_min_score: float = -0.9
+    # Conditional single-gate relaxation: a candidate failing exactly
+    # one geometry gate, within the relaxed bound below, is still
+    # proposed when its evidence score is at least
+    # division_relax_min_score. Confirmation (persistence + score
+    # floor) still applies, so relaxation only rescues candidates
+    # whose other evidence is already strong. Bounds chosen by
+    # sequence-01 leave-one-gate-out ablations (2026-12-19).
+    division_relax_min_score: float = -0.7
+    division_relaxed_max_distance: float = 50.0
+    division_relaxed_max_child_area_ratio: float = 1.6
+    division_relaxed_min_separation_ratio: float = 0.6
+    division_relaxed_min_parent_length: int = 1
+    # Continuation evidence: a division scoring below the floor but
+    # at least this relaxed floor stands if both children are each
+    # observed at least this many times. Defaults disable it.
+    division_relaxed_min_score: float = -0.9
+    division_relaxed_min_persistence: int = 10 ** 9
 
 
 @dataclass(eq=False)
@@ -158,6 +175,74 @@ def division_score(parent: Track, child_a: Track, child_b: Track) -> float:
                                   child_b.points[0])
 
 
+def division_geometry(parent: Track, child_a: dict, child_b: dict,
+                      params: TrackParams) -> dict:
+    """Shared division geometry: evidence plus strict/relaxed failures.
+
+    Tracker and diagnostics both use this so failure attribution can
+    never drift from the gates the tracker actually applied.
+    ``failures`` are strict-gate failures; ``relaxable`` is True when
+    exactly one gate fails and it is within its relaxed bound.
+    """
+    p = params
+    py, px = parent.predict(child_a["frame"])
+    distances = [math.hypot(c["y"] - py, c["x"] - px)
+                 for c in (child_a, child_b)]
+    parent_area = max(parent.last["area"], 1)
+    parent_diameter = 2.0 * math.sqrt(parent_area / math.pi)
+    separation = math.hypot(child_a["y"] - child_b["y"],
+                            child_a["x"] - child_b["x"])
+    separation_ratio = separation / parent_diameter
+    child_ratio = max(child_a["area"], child_b["area"]) / \
+        max(1, min(child_a["area"], child_b["area"]))
+    combined_ratio = (child_a["area"] + child_b["area"]) / parent_area
+    failures: list[str] = []
+    relaxable_flags: list[bool] = []
+    for index, (child, dist) in enumerate(
+            zip((child_a, child_b), distances), start=1):
+        if dist > p.division_max_distance:
+            failures.append(f"daughter_{index}_distance")
+            relaxable_flags.append(
+                dist <= p.division_relaxed_max_distance)
+        if child["area"] > p.division_max_child_parent_area_ratio \
+                * parent_area:
+            failures.append(f"daughter_{index}_parent_area_ratio")
+            relaxable_flags.append(False)
+    if len(parent.points) < p.division_min_parent_length:
+        failures.append("parent_too_short")
+        relaxable_flags.append(
+            len(parent.points) >= p.division_relaxed_min_parent_length)
+    if separation_ratio < p.division_min_separation_ratio:
+        failures.append("daughter_separation")
+        # Close daughters are only plausible when their combined
+        # area is well below the parent (a merged parent mask);
+        # otherwise they are usually a split fragment pair.
+        relaxable_flags.append(
+            separation_ratio >= p.division_relaxed_min_separation_ratio
+            and combined_ratio <= 0.75)
+    if child_ratio > p.division_max_child_area_ratio:
+        failures.append("daughter_area_ratio")
+        relaxable_flags.append(
+            child_ratio <= p.division_relaxed_max_child_area_ratio)
+    if combined_ratio < p.division_min_area_ratio:
+        failures.append("combined_area_too_small")
+        relaxable_flags.append(False)
+    if combined_ratio > p.division_max_area_ratio:
+        failures.append("combined_area_too_large")
+        relaxable_flags.append(False)
+    return {
+        "daughter_distances": distances,
+        "daughter_parent_area_ratios": [
+            c["area"] / parent_area for c in (child_a, child_b)],
+        "daughter_separation": separation,
+        "daughter_separation_ratio": separation_ratio,
+        "daughter_area_ratio": child_ratio,
+        "combined_area_ratio": combined_ratio,
+        "failures": failures,
+        "relaxable": len(failures) == 1 and relaxable_flags[0],
+    }
+
+
 class Tracker:
     def __init__(self, params: TrackParams | None = None):
         self.params = params or TrackParams()
@@ -230,29 +315,13 @@ class Tracker:
         return matched_tracks, matched_dets
 
     def _division_ok(self, parent: Track, child_a: dict, child_b: dict) -> bool:
-        p = self.params
-        py, px = parent.predict(child_a["frame"])
-        for child in (child_a, child_b):
-            if math.hypot(child["y"] - py, child["x"] - px) \
-                    > p.division_max_distance:
-                return False
-            if child["area"] > p.division_max_child_parent_area_ratio \
-                    * parent.last["area"]:
-                return False
-        if len(parent.points) < p.division_min_parent_length:
+        geometry = division_geometry(parent, child_a, child_b, self.params)
+        if not geometry["failures"]:
+            return True
+        if not geometry["relaxable"]:
             return False
-        separation = math.hypot(child_a["y"] - child_b["y"],
-                                child_a["x"] - child_b["x"])
-        parent_diameter = 2.0 * math.sqrt(max(parent.last["area"], 1)
-                                          / math.pi)
-        if separation < p.division_min_separation_ratio * parent_diameter:
-            return False
-        child_ratio = max(child_a["area"], child_b["area"]) / \
-            max(1, min(child_a["area"], child_b["area"]))
-        if child_ratio > p.division_max_child_area_ratio:
-            return False
-        ratio = (child_a["area"] + child_b["area"]) / max(parent.last["area"], 1)
-        return p.division_min_area_ratio <= ratio <= p.division_max_area_ratio
+        return _division_score_points(parent, child_a, child_b) \
+            >= self.params.division_relax_min_score
 
     def _handle_divisions(self, active, detections, matched_tracks,
                           matched_dets, frame_index):
@@ -316,7 +385,8 @@ class Tracker:
             py, px = track.predict(frame_index)
             near = [d for d in remaining
                     if math.hypot(d["y"] - py, d["x"] - px)
-                    <= self.params.division_max_distance]
+                    <= max(self.params.division_max_distance,
+                           self.params.division_relaxed_max_distance)]
             for i in range(len(near)):
                 for j in range(i + 1, len(near)):
                     if self._division_ok(track, near[i], near[j]):
@@ -368,8 +438,16 @@ class Tracker:
                         if c in by_id]
                 if parent is None or len(kids) != 2:
                     continue
-                weak = division_score(parent, kids[0], kids[1]) \
-                    < self.params.division_min_score
+                score = division_score(parent, kids[0], kids[1])
+                weak = score < self.params.division_min_score
+                if weak and score >= self.params.division_relaxed_min_score \
+                        and all(len(kid.points) >=
+                                self.params.division_relaxed_min_persistence
+                                for kid in kids):
+                    # Continuation evidence: both daughters kept
+                    # being observed, which a neighbour/fragment
+                    # pairing rarely does.
+                    weak = False
                 for kid in kids:
                     # Persistence means actual observations, not the
                     # elapsed span. Two sightings three frames apart

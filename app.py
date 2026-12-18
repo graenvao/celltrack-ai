@@ -165,11 +165,11 @@ def header() -> None:
     <p class="ct-eyebrow">Evaluation readout</p>
     <div class="ct-readout-grid">
       <div class="ct-readout-cell">
-        <div class="ct-readout-value">0.906</div>
+        <div class="ct-readout-value">0.901</div>
         <div class="ct-readout-label">Link F1</div>
       </div>
       <div class="ct-readout-cell">
-        <div class="ct-readout-value">0.919</div>
+        <div class="ct-readout-value">0.915</div>
         <div class="ct-readout-label">Detection F1</div>
       </div>
       <div class="ct-readout-cell">
@@ -236,10 +236,10 @@ with st.sidebar:
             type=["zip", "tif", "tiff", "png", "jpg", "jpeg"],
             accept_multiple_files=True)
     sidebar_label("Segmentation", "How nuclei are found in each frame.")
-    threshold_factor = st.slider("Threshold factor", 0.05, 1.5, 0.18, 0.01,
+    threshold_factor = st.slider("Threshold factor", 0.05, 1.5, 0.16, 0.01,
                                  help="Multiplier on the Otsu threshold. "
                                       "Lower keeps dimmer nuclei.")
-    min_area = st.slider("Minimum nucleus area (pixels)", 10, 600, 110, 10)
+    min_area = st.slider("Minimum nucleus area (pixels)", 10, 600, 70, 10)
     min_peak_distance = st.slider("Watershed seed spacing (pixels)", 3, 30, 10)
     sidebar_label("Tracking", "How detections are linked across frames.")
     max_distance = st.slider("Max step distance (pixels/frame)", 5, 80, 30)

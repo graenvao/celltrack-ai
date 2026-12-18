@@ -333,10 +333,14 @@ def test_two_frame_parent_can_divide():
     assert tracker.divisions[0]["frame"] == 2
 
 
-def test_one_frame_parent_still_cannot_divide():
+def test_one_frame_parent_cannot_divide_without_relaxation():
+    # With conditional relaxation disabled, a one-frame parent is
+    # still barred. With it enabled (default), strong-evidence
+    # one-frame parents may divide; see test_next_cycle.
     frames = [[det(0, 1, 100, 100, area=400)]]
     for f in range(1, 4):
         frames.append([det(f, 1, 92, 96, area=240),
                        det(f, 2, 108, 105, area=230)])
-    tracker = track_detections(frames)
+    strict = TrackParams(division_relaxed_min_parent_length=2)
+    tracker = track_detections(frames, strict)
     assert tracker.divisions == []

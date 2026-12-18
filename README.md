@@ -67,14 +67,17 @@ This is classical computer vision plus assignment tracking. There is no
 neural network and no training step. Segmentation defaults were tuned on
 one benchmark sequence (see below) and then frozen. Key defaults:
 background subtraction with a Gaussian of sigma 15, Otsu threshold scaled
-by 0.18, minimum nucleus area 110 pixels, watershed seed spacing 10
+by 0.16, minimum nucleus area 70 pixels (with a separate 23-pixel pre-watershed small-object filter, so small bright daughters survive to the watershed), watershed seed spacing 10
 pixels, maximum step distance 30 pixels per frame, gap closing up to 2
 frames with an assignment uncertainty penalty of 0.6 per missing frame,
 daughter separation at least 0.75 times the parent equivalent
 diameter, parent segments of at least 2 frames, both daughters observed
 for at least 3 frames, division candidates allowed up to 45 pixels from
 the predicted parent position, and a division confirmation score floor
-of -0.9. Competing division candidates are ranked by that same score,
+of -0.9. One geometry gate at a time may be relaxed (distance to 50
+pixels, separation to 0.6 when the daughters' combined area is well
+below the parent, or a one-frame parent) when the candidate's evidence
+score is at least -0.7; confirmation still applies. Competing division candidates are ranked by that same score,
 with midpoint distance only as a tie-break. The score adds the
 log intensity trend minus the log area trend of the parent's final
 frame against its recent history, then subtracts penalties for unequal
@@ -110,18 +113,19 @@ length. These are not the official CTC TRA or SEG scores.
 
 | Sequence | Role | Frames | Detection P / R / F1 | Link P / R / F1 | Division P / R / F1 | Mostly tracked | Runtime |
 |---|---|---|---|---|---|---|---|
-| 01 | tuning | 92 | 0.922 / 0.928 / 0.925 | 0.915 / 0.912 / 0.914 | 0.976 / 0.851 / 0.909 | 0.808 | 26 s |
-| 02 | held out | 92 | 0.892 / 0.949 / 0.919 | 0.883 / 0.930 / 0.906 | 0.698 / 0.675 / 0.686 | 0.818 | 47 s |
+| 01 | tuning | 92 | 0.913 / 0.936 / 0.924 | 0.907 / 0.920 / 0.914 | 0.989 / 0.926 / 0.956 | 0.838 | 26 s |
+| 02 | held out | 92 | 0.878 / 0.955 / 0.915 | 0.870 / 0.935 / 0.901 | 0.688 / 0.684 / 0.686 | 0.821 | 47 s |
 
-Detection and linking hold up well on the denser held-out sequence.
-Division detection is still the weakest part, and it is harder on the
-denser held-out sequence than on the tuning sequence. On the tuning
-sequence only 2 of 82 predicted divisions are false, both a continuing
-cell paired with a nearby unrelated cell. A failure funnel over the 94
-ground-truth divisions on sequence 01 attributes the 14 misses to
-segmentation misses at an endpoint (6), geometry gates (4), a parent
-segment that is still too short (2), a daughter claimed by another
-track (1), and the confirmation score (1). The strict matching rule
+The 2026-12-19 cycle (endpoint attribution, selective small-daughter
+recovery, conditional single-gate relaxation) lifted tuning-sequence
+division F1 from 0.909 to 0.956 (87 of 94 divisions, 1 false). The
+frozen candidate was then evaluated once on held-out sequence 02:
+division F1 was essentially unchanged (0.686, recall up, precision
+down) and detection/link F1 were slightly lower than the previous
+defaults (0.915/0.901 against 0.919/0.906), while mostly-tracked
+rose slightly. So the tuning gain has not yet been shown to transfer
+to denser data; division detection remains the weakest part there.
+The strict matching rule
 also gives no partial credit when one child is wrong. Full counts are
 in `results/evaluation.json`. To reproduce, download the dataset from
 the Cell Tracking Challenge website, unzip it under `data/raw/`, and
